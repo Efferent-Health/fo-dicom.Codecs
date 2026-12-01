@@ -737,10 +737,6 @@ namespace Dicom
                         {
                             *pixelFormat = TJPF_GRAY;
                         }
-                        else if (subsamp == TJSAMP_422 || subsamp == TJSAMP_444)
-                        {
-                            *pixelFormat = TJPF_RGB;
-                        }
                         else
                         {
                             *pixelFormat = TJPF_RGB;
