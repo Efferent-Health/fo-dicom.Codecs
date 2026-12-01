@@ -743,7 +743,7 @@ namespace Dicom
                         }
                         else
                         {
-                            *pixelFormat = TJPF_UNKNOWN;
+                            *pixelFormat = TJPF_RGB;
                         }
                     }
 
