@@ -604,8 +604,10 @@ namespace FellowOakDicom.Imaging.NativeCodec
                     if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.PaletteColor &&
                                 (Mode == JpegMode.Baseline || Mode == JpegMode.Sequential))
                     {
-                        throw new DicomCodecException("Lossy JPEG compression is not supported for PALETTE COLOR images because quantization alters color lookup table indices. " +
-                                "Use a lossless transfer syntax or convert the pixel data to RGB before encoding.");
+                        //throw new DicomCodecException("Lossy JPEG compression is not supported for PALETTE COLOR images because quantization alters color lookup table indices. " +
+                        //        "Use a lossless transfer syntax or convert the pixel data to RGB before encoding.");
+
+                        Mode = JpegMode.Lossless;
                     }
 
                     TJPF pixelFormat = getPixelFormat(oldPixelData.PhotometricInterpretation);
