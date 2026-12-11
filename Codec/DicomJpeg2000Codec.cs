@@ -1019,38 +1019,22 @@ namespace FellowOakDicom.Imaging.NativeCodec
             if (jparams == null)
                 jparams = (DicomJpeg2000Params)GetDefaultParameters();
 
-            if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrIct || oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrRct)
-                newPixelData.PhotometricInterpretation = PhotometricInterpretation.Rgb;
+            if (oldPixelData.SamplesPerPixel == 3) {    //only "rewrite" photometric interpretation if the image is color
+                // allow RGB and YBR_Full to pass through unchanged, covnert YBR_ICT and YBR_RCT to RGB (the output of the decoded stream)
+                if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrIct || oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrRct)
+                    newPixelData.PhotometricInterpretation = PhotometricInterpretation.Rgb;
 
-            if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull422 || oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrPartial422 || oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull)
-                newPixelData.PhotometricInterpretation = PhotometricInterpretation.Rgb;
-
-            //if (newPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull)
-            //    newPixelData.PlanarConfiguration = PlanarConfiguration.Planar;
+                // the four valid color PI's as specified in https://dicom.nema.org/medical/dicom/2019a/output/chtml/part05/sect_8.2.4.html are covered above
+                // leave existing rewrite as it was. Its common for j2k compressed images to have the PI not updated to RGB in the compression step.
+                if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull422 || oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrPartial422)
+                    newPixelData.PhotometricInterpretation = PhotometricInterpretation.Rgb;
+            }
 
             var uncompressedSize = newPixelData.Height * newPixelData.Width * newPixelData.SamplesPerPixel * newPixelData.BytesAllocated;
 
             for (int frame = 0; frame < oldPixelData.NumberOfFrames; frame++)
             {
                 IByteBuffer j2kData = oldPixelData.GetFrame(frame);
-
-                try
-                {
-                    //Converting photometricinterpretation YbrFull or YbrFull422 to RGB
-                    if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull)
-                    {
-                        j2kData = PixelDataConverter.YbrFullToRgb(j2kData);
-                    }
-                    else if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull422)
-                    {
-                        j2kData = PixelDataConverter.YbrFull422ToRgb(j2kData, oldPixelData.Width);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    Console.WriteLine("Cannot convert J2k buffer data from PhotometricInterpretation = {0} to RGB => {1} => {2}", oldPixelData
-                    .PhotometricInterpretation.ToString(), ex.Message, ex.StackTrace);
-                }
 
                 PinnedByteArray j2kArray = new PinnedByteArray(j2kData.Data);
                 PinnedByteArray destArray = new PinnedByteArray(uncompressedSize > newPixelData.UncompressedFrameSize ? uncompressedSize : newPixelData.UncompressedFrameSize);
