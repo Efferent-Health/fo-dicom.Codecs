@@ -209,6 +209,11 @@ DLLEXPORT int GET_NAME(tj3Decompress, BITS_IN_JSAMPLE)
   dinfo->scale_num = this->scalingFactor.num;
   dinfo->scale_denom = this->scalingFactor.denom;
 
+  if (tj3Get(handle, TJPARAM_LOSSLESS) && tj3Get(handle, TJPARAM_COLORSPACE) == TJCS_YCbCr) {
+    dinfo->jpeg_color_space = JCS_RGB;
+    dinfo->out_color_space = JCS_RGB;
+  }
+
   jpeg_start_decompress(dinfo);
 
 #if BITS_IN_JSAMPLE != 16

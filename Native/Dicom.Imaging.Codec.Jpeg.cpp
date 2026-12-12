@@ -751,6 +751,11 @@ namespace Dicom
                 {
                     int result = -1;
                     int pitch = 0;
+
+                    *jpegColorSpace = (TJCS)tj3Get(handle, TJPARAM_COLORSPACE);
+
+                    if (tj3Get(handle, TJPARAM_LOSSLESS) && *jpegColorSpace == TJCS_YCbCr)
+                        *jpegColorSpace = TJCS_RGB;
                     
                     if (dataPrecision <= 8)
                     {
@@ -764,8 +769,6 @@ namespace Dicom
                     {
                         result = tj3Decompress16(handle, jpegBuf, jpegSize, (unsigned short*)dstBuf, pitch, pixelFormat);
                     }
-                    
-                    *jpegColorSpace = (TJCS)tj3Get(handle, TJPARAM_COLORSPACE);
 
                     return result;
                 }
