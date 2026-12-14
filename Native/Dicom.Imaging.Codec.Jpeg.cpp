@@ -720,7 +720,7 @@ namespace Dicom
                     return result;
                 }
 
-                EXPORT_Jpeg int Tj3DecompressHeader3(tjhandle handle, const unsigned char *jpegBuf, size_t jpegSize, int* dataPrecision, int * width, int* height, TJPF* pixelFormat)
+                EXPORT_Jpeg int Tj3DecompressHeader3(tjhandle handle, const unsigned char *jpegBuf, size_t jpegSize, int* dataPrecision, int * width, int* height, TJPF* pixelFormat, int* samplePerPixel)
                 {   
                     int result = -1;
                     result = tj3DecompressHeader(handle, jpegBuf, jpegSize);
@@ -731,14 +731,22 @@ namespace Dicom
                         *width = tj3Get(handle, TJPARAM_JPEGWIDTH);
                         *height = tj3Get(handle, TJPARAM_JPEGHEIGHT);
 
-                        int subsamp = tj3Get(handle, TJPARAM_SUBSAMP);
+                        TJSAMP subsamp = (TJSAMP)tj3Get(handle, TJPARAM_SUBSAMP);
 
                         if(subsamp == TJSAMP_GRAY)
                         {
                             *pixelFormat = TJPF_GRAY;
+                            *samplePerPixel = 1;
                         }
                         else
-                        {
+                        {   
+                            if (tj3Get(handle, TJPARAM_COLORSPACE) == TJCS_GRAY)
+                                *samplePerPixel = 1;
+                            else if (tj3Get(handle, TJPARAM_COLORSPACE) == TJCS_RGB || tj3Get(handle, TJPARAM_COLORSPACE) == TJCS_YCbCr)
+                                *samplePerPixel = 3;
+                            else if (tj3Get(handle, TJPARAM_COLORSPACE) == TJCS_YCCK || tj3Get(handle, TJPARAM_COLORSPACE) == TJCS_CMYK)
+                                *samplePerPixel = 4;
+                            
                             *pixelFormat = TJPF_RGB;
                         }
                     }

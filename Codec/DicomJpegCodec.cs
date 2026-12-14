@@ -492,7 +492,7 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
             [DllImport("Dicom.Native", CallingConvention = CallingConvention.Cdecl, EntryPoint = "Tj3DecompressHeader3")]
             private static extern unsafe int Tj3DecompressHeader3(SafeCodecHandle decoder, void* jpegBuf, ulong jpegSize, out int dataPrecision,
-                            out int width, out int height, out TJPF pixelFormat);
+                            out int width, out int height, out TJPF pixelFormat, out int samplesPerPixel);
 
             [DllImport("Dicom.Native", CallingConvention = CallingConvention.Cdecl, EntryPoint = "DecodeFrame")]
             private static extern unsafe int DecodeFrame(SafeCodecHandle decoder, int dataPrecision, void* jpegBuf, ulong jpegSize,
@@ -516,7 +516,7 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
             [DllImport("Dicom.Native.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "Tj3DecompressHeader3")]
             private static extern unsafe int Tj3DecompressHeader3_win(SafeCodecHandle decoder, void* jpegBuf, ulong jpegSize, out int dataPrecision,
-                            out int width, out int height, out TJPF pixelFormat);
+                            out int width, out int height, out TJPF pixelFormat, out int samplesPerPixel);
 
             [DllImport("Dicom.Native.dll", CallingConvention = CallingConvention.Cdecl, EntryPoint = "DecodeFrame")]
             private static extern unsafe int DecodeFrame_win(SafeCodecHandle decoder, int dataPrecision, void* jpegBuf, ulong jpegSize,
@@ -758,24 +758,25 @@ namespace FellowOakDicom.Imaging.NativeCodec
                     using (decoder)
                     {
                         int result = -1;
-                        int width, height, dataPrecision;
+                        int width, height, dataPrecision, samplesPerPixel;
                         TJPF pixelFormat = TJPF.TJPF_UNKNOWN;
 
                         if (Platform.Current.Equals(Platform.Type.win_x64) || Platform.Current.Equals(Platform.Type.win_arm64))
                         {
                             result = Tj3DecompressHeader3_win(decoder, jpegPtr, (ulong)jpegArray.Data.Length, out dataPrecision,
-                                        out width, out height, out pixelFormat);
+                                        out width, out height, out pixelFormat, out samplesPerPixel);
                         }
                         else
                         {
                             result = Tj3DecompressHeader3(decoder, jpegPtr, (ulong)jpegArray.Data.Length, out dataPrecision,
-                                        out width, out height, out pixelFormat);
+                                        out width, out height, out pixelFormat, out samplesPerPixel);
                         }
 
                         if (result != 0)
                             throw new DicomCodecException("JPEG decode failed to read bitstream header.");
 
-                        var uncompressedSize = height * width * newPixelData.SamplesPerPixel * newPixelData.BytesAllocated;
+                        var pixelsize = dataPrecision > 8 ? 2 : 1;
+                        var uncompressedSize = height * width * samplesPerPixel * pixelsize;
                         byte[] uncompressedData = new byte[uncompressedSize];
 
                         fixed (void* dest = uncompressedData)
@@ -868,12 +869,12 @@ namespace FellowOakDicom.Imaging.NativeCodec
                         if (Platform.Current.Equals(Platform.Type.win_x64) || Platform.Current.Equals(Platform.Type.win_arm64))
                         {
                             result = Tj3DecompressHeader3_win(decoder, jpegPtr, (ulong)jpegArray.Data.Length, out precision, out int width,
-                                out int height, out TJPF pixelFormat);
+                                out int height, out TJPF pixelFormat, out int samplesPerPixel);
                         }
                         else
                         {
                             result = Tj3DecompressHeader3(decoder, jpegPtr, (ulong)jpegArray.Data.Length, out precision, out int width,
-                                out int height, out TJPF pixelFormat);
+                                out int height, out TJPF pixelFormat, out int samplesPerPixel);
                         }
                     }
 
@@ -954,13 +955,6 @@ namespace FellowOakDicom.Imaging.NativeCodec
                     return;
                 }
 
-                // IJG eats the extra padding bits. Is there a better way to test for this?
-                if (newPixelData.BitsAllocated == 16 && newPixelData.BitsStored <= 8)
-                {
-                    // check for embedded overlays here or below?
-                    newPixelData.Dataset.AddOrUpdate(DicomTag.BitsAllocated, (ushort)8);
-                }
-
                 if (parameters == null || parameters.GetType() != typeof(DicomJpegParams))
                     parameters = GetDefaultParameters();
 
@@ -998,6 +992,12 @@ namespace FellowOakDicom.Imaging.NativeCodec
                     else
                         throw new DicomCodecException(e.Message);
                 }
+
+                if (newPixelData.BitsAllocated == 16 && precision <= 8)
+                    newPixelData.Dataset.AddOrUpdate(DicomTag.BitsAllocated, (ushort)8);
+
+                if (precision != newPixelData.BitsStored)
+                    newPixelData.Dataset.AddOrUpdate(DicomTag.BitsStored, (ushort)precision);
 
                 if (newPixelData.BitsStored <= 8 && precision > 8)
                     newPixelData.Dataset.AddOrUpdate(DicomTag.BitsAllocated, (ushort)16);
