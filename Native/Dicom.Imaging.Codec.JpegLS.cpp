@@ -102,7 +102,12 @@ EXPORT_Charls charls::jpegls_errc Charls_jpegls_decoder_read_header(charls_jpegl
 EXPORT_Charls charls::jpegls_errc Charls_jpegls_decoder_get_destination_size(const charls_jpegls_decoder* decoder, const uint32_t stride, size_t* destination_size_bytes)
 {
     return charls_jpegls_decoder_get_destination_size(decoder, stride, destination_size_bytes);
-} 
+}
+
+EXPORT_Charls charls::jpegls_errc Charls_jpegls_decoder_get_interleave_mode(const charls_jpegls_decoder* decoder, charls_interleave_mode* interleave_mode)
+{
+    return charls_jpegls_decoder_get_interleave_mode(decoder, interleave_mode);
+}
 
 EXPORT_Charls charls::jpegls_errc Charls_jpegls_decoder_decode_to_buffer(charls_jpegls_decoder* decoder, void* destination_buffer,
             const size_t destination_size_bytes, const uint32_t stride)

@@ -316,6 +316,9 @@ namespace FellowOakDicom.Imaging.NativeCodec
         [DllImport("Dicom.Native", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl, EntryPoint = "Charls_jpegls_decoder_decode_to_buffer")]
         public static unsafe extern int Charls_jpegls_decoder_decode_to_buffer(DecodeSafeContextHandle decoder, void* destination_buffer, ulong destination_size_bytes, uint stride);
 
+        [DllImport("Dicom.Native", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl, EntryPoint = "Charls_jpegls_decoder_get_interleave_mode")]
+        public static extern int Charls_jpegls_decoder_get_interleave_mode(DecodeSafeContextHandle decoder, ref CharlsInterleaveModeType interleaveModeType);
+
         [DllImport("Dicom.Native", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl, EntryPoint = "Charls_jpegls_decoder_destroy")]
         public static extern void Charls_jpegls_decoder_destroy(IntPtr decoder);
 
@@ -335,6 +338,9 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
         [DllImport("Dicom.Native.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl, EntryPoint = "Charls_jpegls_decoder_decode_to_buffer")]
         public static unsafe extern int Charls_jpegls_decoder_decode_to_buffer_win(DecodeSafeContextHandle decoder, void* destination_buffer, ulong destination_size_bytes, uint stride);
+
+        [DllImport("Dicom.Native", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl, EntryPoint = "Charls_jpegls_decoder_get_interleave_mode")]
+        public static extern int Charls_jpegls_decoder_get_interleave_mode_win(DecodeSafeContextHandle decoder, ref CharlsInterleaveModeType interleaveModeType);
 
         [DllImport("Dicom.Native.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.Cdecl, EntryPoint = "Charls_jpegls_decoder_destroy")]
         public static extern void Charls_jpegls_decoder_destroy_win(IntPtr decoder);
@@ -387,8 +393,6 @@ namespace FellowOakDicom.Imaging.NativeCodec
                         {
                             if (oldPixelData.SamplesPerPixel != 3 || oldPixelData.BitsStored > 8)
                                 throw new DicomCodecException("Planar reconfiguration only implemented for SamplesPerPixel=3 && BitsStored <= 8");
-
-                            frameData = PixelDataConverter.PlanarToInterleaved24(new MemoryByteBuffer(frameData.Data));
                         }
                         else if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrFull)
                         {
@@ -401,13 +405,12 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
                         PinnedByteArray frameArray = new PinnedByteArray(frameData.Data);
 
-                        var stride = oldPixelData.Width * oldPixelData.SamplesPerPixel * (oldPixelData.BitsStored <= 8 ? 1 : oldPixelData.BytesAllocated);
-
-                        CharlsInterleaveModeType interleaveMode = oldPixelData.SamplesPerPixel == 1
-                            ? CharlsInterleaveModeType.None
-                            : oldPixelData.PlanarConfiguration == PlanarConfiguration.Interleaved
-                                ? CharlsInterleaveModeType.Sample
-                                : CharlsInterleaveModeType.Line;
+                        CharlsInterleaveModeType interleaveMode = oldPixelData.SamplesPerPixel == 1 ? CharlsInterleaveModeType.None : 
+                            (oldPixelData.PlanarConfiguration == PlanarConfiguration.Interleaved ? CharlsInterleaveModeType.Sample : CharlsInterleaveModeType.None);
+                        
+                        // Setting PlanarConfiguration
+                        newPixelData.PlanarConfiguration = oldPixelData.SamplesPerPixel > 1 ? 
+                            (interleaveMode == CharlsInterleaveModeType.None ? PlanarConfiguration.Planar : PlanarConfiguration.Interleaved) : oldPixelData.PlanarConfiguration;
 
                     try
                     {
@@ -462,7 +465,7 @@ namespace FellowOakDicom.Imaging.NativeCodec
                                     if (result != 0)
                                         throw new DicomCodecException($"Charls_jpegls_encoder_set_destination_buffer failed: {result}");
 
-                                    result = Charls_jpegls_encoder_encode_from_buffer_win(encoder, (void*)frameArray.Pointer, (ulong)frameArray.Data.Length, (uint)stride);
+                                    result = Charls_jpegls_encoder_encode_from_buffer_win(encoder, (void*)frameArray.Pointer, (ulong)frameArray.Data.Length, 0);
                                     if (result != 0)
                                         throw new DicomCodecException($"Charls_jpegls_encoder_encode_from_bufferfailed: {result}");
 
@@ -474,7 +477,7 @@ namespace FellowOakDicom.Imaging.NativeCodec
                                     if (result != 0)
                                         throw new DicomCodecException($"Charls_jpegls_encoder_set_destination_buffer failed: {result}");
 
-                                    result = Charls_jpegls_encoder_encode_from_buffer(encoder, (void*)frameArray.Pointer, (ulong)frameArray.Data.Length, (uint)stride);
+                                    result = Charls_jpegls_encoder_encode_from_buffer(encoder, (void*)frameArray.Pointer, (ulong)frameArray.Data.Length, 0);
                                     if (result != 0)
                                         throw new DicomCodecException($"Charls_jpegls_encoder_encode_from_buffer failed: {result}");
 
@@ -601,6 +604,22 @@ namespace FellowOakDicom.Imaging.NativeCodec
                                 result = Charls_jpegls_decoder_get_destination_size(decoder, 0, &destination_size_bytes);
                                 if (result != 0)
                                     throw new DicomCodecException($"Charls_jpegls_decoder_get_destination_size failed with error code: {result}");
+                            }
+                            
+                            //Setting Planar configuration when SamplePerPixel > 1 
+                            if (oldPixelData.SamplesPerPixel > 1)
+                            {
+                                var interleaveMode = CharlsInterleaveModeType.None;
+                                
+                                if (isWindows)
+                                    Charls_jpegls_decoder_get_interleave_mode_win(decoder, ref interleaveMode);
+                                else
+                                    Charls_jpegls_decoder_get_interleave_mode(decoder, ref interleaveMode);
+
+                                if (interleaveMode.Equals(CharlsInterleaveModeType.Line) || interleaveMode.Equals(CharlsInterleaveModeType.Sample))
+                                    newPixelData.PlanarConfiguration = PlanarConfiguration.Interleaved;
+                                else
+                                    newPixelData.PlanarConfiguration = PlanarConfiguration.Planar;
                             }
 
                             var decodeBuffer = new byte[destination_size_bytes];
