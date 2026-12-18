@@ -329,6 +329,14 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
                 var uncompressedSize = newPixelData.Height * newPixelData.Width * newPixelData.SamplesPerPixel * newPixelData.BytesAllocated;
 
+                if (oldPixelData.SamplesPerPixel == 3) {    //only "rewrite" photometric interpretation if the image is color
+                    // allow RGB and YBR_Full to pass through unchanged, covnert YBR_ICT and YBR_RCT to RGB (the output of the decoded stream)
+                    // see: https://dicom.nema.org/medical/dicom/current/output/chtml/part05/sect_8.2.14.html
+                    if (oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrIct || oldPixelData.PhotometricInterpretation == PhotometricInterpretation.YbrRct)
+                        newPixelData.PhotometricInterpretation = PhotometricInterpretation.Rgb;
+                }
+                
+
                 for (int frame = 0; frame < oldPixelData.NumberOfFrames; frame++)
                 {
                     IByteBuffer htjpeg2kData = oldPixelData.GetFrame(frame);
