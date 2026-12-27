@@ -33,9 +33,17 @@ EXPORT_OpenJPH EncodeStatus InvokeHTJ2KEncode(struct Htj2k_outdata* j2c_outinfo,
     return HTJpeg2000EncodeStream(j2c_outinfo, source, sourceLength, finfo, progression_order);
 }
 
-EXPORT_OpenJPH void InvokeHTJ2KDecode(struct Decoded_outdata* raw_outinfo, const unsigned char* source, size_t sourceLength)
+EXPORT_OpenJPH DecodeStatus InvokeHTJ2KDecode(struct Decoded_outdata* raw_outinfo, const unsigned char* source, size_t sourceLength)
 {
-    HTJpeg2000DecodeStream(raw_outinfo, source, sourceLength);
+    // OpenJPH reports errors by throwing, and an exception must not reach the managed caller.
+    try
+    {
+        return HTJpeg2000DecodeStream(raw_outinfo, source, sourceLength);
+    }
+    catch (...)
+    {
+        return DecodeStatus::Failed;
+    }
 }
 
 

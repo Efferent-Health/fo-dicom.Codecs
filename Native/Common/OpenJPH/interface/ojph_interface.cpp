@@ -162,15 +162,74 @@ EncodeStatus HTJpeg2000EncodeStream(Htj2k_outdata *j2c_outinfo, const unsigned c
     return status;
 }
 
-void HTJpeg2000DecodeStream(Decoded_outdata *raw_outinfo, const unsigned char *source, size_t sourceLength)
+// Remembers whether the decoder was still looking for data at the end of the source. That does not happen
+// in a complete codestream, because the decoder stops at the EOC marker.
+class tracked_infile : public ojph::mem_infile
+{
+public:
+    size_t read(void *ptr, size_t size) override
+    {
+        const size_t bytesRead = mem_infile::read(ptr, size);
+        exhausted |= bytesRead < size;
+        return bytesRead;
+    }
+
+    bool eof() override
+    {
+        const bool atEnd = mem_infile::eof();
+        exhausted |= atEnd;
+        return atEnd;
+    }
+
+    bool exhausted{false};
+};
+
+// Walks the tile-parts from the first SOT marker. Returns true only if every declared tile-part of every
+// tile is there in full, so that only the EOC marker is missing.
+static bool hasAllTileParts(const unsigned char *source, size_t sourceLength, size_t position, size_t tileCount)
+{
+    const size_t sotSegmentLength = 12;
+    vector<int> received(tileCount, 0);
+    vector<int> expected(tileCount, 1); // for a tile whose tile-part count is never declared
+
+    while (sourceLength - position >= sotSegmentLength && source[position] == 0xFF && source[position + 1] == 0x90)
+    {
+        const unsigned char *sot = source + position;
+        const size_t tileIndex = ((size_t)sot[4] << 8) | sot[5];
+        const size_t tilePartLength = ((size_t)sot[6] << 24) | ((size_t)sot[7] << 16) | ((size_t)sot[8] << 8) | sot[9];
+        const int tilePartCount = sot[11]; // 0 if not declared here
+
+        if (tileIndex >= tileCount || tilePartLength < sotSegmentLength || tilePartLength > sourceLength - position)
+            return false;
+
+        received[tileIndex]++;
+        expected[tileIndex] = std::max(expected[tileIndex], tilePartCount);
+        position += tilePartLength;
+    }
+
+    // One byte can be left: the DICOM padding or the first half of the EOC marker.
+    if (sourceLength - position > 1)
+        return false;
+
+    for (size_t i = 0; i < tileCount; i++)
+    {
+        if (received[i] < expected[i])
+            return false;
+    }
+
+    return true;
+}
+
+DecodeStatus HTJpeg2000DecodeStream(Decoded_outdata *raw_outinfo, const unsigned char *source, size_t sourceLength)
 {
     ojph::codestream codestream;
-    ojph::mem_infile mem_file;
+    tracked_infile mem_file;
     mem_file.open((ui8 *)source, sourceLength);
 
     // read headers
     codestream.enable_resilience();
     codestream.read_headers(&mem_file);
+    const size_t firstTilePart = (size_t)mem_file.tell() - 2; // the SOT marker has been read already
 
     // getting and setting decoding parameters
     Frameinfo frameInfo;
@@ -233,6 +292,16 @@ void HTJpeg2000DecodeStream(Decoded_outdata *raw_outinfo, const unsigned char *s
         }
     }
     codestream.create();
+
+    // In resilient mode the library decodes whatever is there and only logs that the codestream ended early.
+    if (mem_file.exhausted)
+    {
+        const size_t tilesX = ojph_div_ceil(siz.get_image_extent().x - tileOffset.x, tileSize.width);
+        const size_t tilesY = ojph_div_ceil(siz.get_image_extent().y - tileOffset.y, tileSize.height);
+
+        if (!hasAllTileParts(source, sourceLength, firstTilePart, tilesX * tilesY))
+            return DecodeStatus::Truncated;
+    }
 
     // Extract the data line by line
     ui32 comp_num;
@@ -317,4 +386,6 @@ void HTJpeg2000DecodeStream(Decoded_outdata *raw_outinfo, const unsigned char *s
 
     codestream.close();
     decoded_buffer.clear();
+
+    return DecodeStatus::Success;
 }
