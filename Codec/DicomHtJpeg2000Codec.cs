@@ -69,6 +69,13 @@ namespace FellowOakDicom.Imaging.NativeCodec
         Unknown = -1
     }
 
+    public enum DecodeStatus
+    {
+        Success = 1,
+        Failed = 0,
+        Truncated = -1
+    }
+
     public class DicomHtJpeg2000Params : DicomCodecParams
     {
         public DicomHtJpeg2000Params()
@@ -114,7 +121,7 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
         // Decode HTJ2K for win_x64
         [DllImport("Dicom.Native.dll", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.StdCall, EntryPoint = "InvokeHTJ2KDecode")]
-        public static extern unsafe void InvokeHTJ2KDecode_win(ref Raw_outdata raw_outinfo, byte* source, ulong sourceLength);
+        public static extern unsafe DecodeStatus InvokeHTJ2KDecode_win(ref Raw_outdata raw_outinfo, byte* source, ulong sourceLength);
 
         // Encode HTJ2k
         [DllImport("Dicom.Native", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.StdCall, EntryPoint = "InvokeHTJ2KEncode")]
@@ -122,7 +129,7 @@ namespace FellowOakDicom.Imaging.NativeCodec
 
         // Decode HTJ2k
         [DllImport("Dicom.Native", CharSet = CharSet.Unicode, CallingConvention = CallingConvention.StdCall, EntryPoint = "InvokeHTJ2KDecode")]
-        public static extern unsafe void InvokeHTJ2KDecode(ref Raw_outdata raw_outinfo, byte* source, ulong sourceLength);
+        public static extern unsafe DecodeStatus InvokeHTJ2KDecode(ref Raw_outdata raw_outinfo, byte* source, ulong sourceLength);
 
         /// <summary>
         /// Reads the decoded size the native decoder will produce, from the codestream's own
@@ -374,10 +381,18 @@ namespace FellowOakDicom.Imaging.NativeCodec
                                     buffer = prawdata
                                 };
 
+                                DecodeStatus status;
+
                                 if (Platform.Current.Equals(Platform.Type.win_x64) || Platform.Current.Equals(Platform.Type.win_arm64))
-                                    InvokeHTJ2KDecode_win(ref raw_Outdata, (byte*)htjpeg2kArray.Pointer, (ulong)htjpeg2kArray.Count);
+                                    status = InvokeHTJ2KDecode_win(ref raw_Outdata, (byte*)htjpeg2kArray.Pointer, (ulong)htjpeg2kArray.Count);
                                 else
-                                    InvokeHTJ2KDecode(ref raw_Outdata, (byte*)htjpeg2kArray.Pointer, (ulong)htjpeg2kArray.Count); ;
+                                    status = InvokeHTJ2KDecode(ref raw_Outdata, (byte*)htjpeg2kArray.Pointer, (ulong)htjpeg2kArray.Count);
+
+                                if (status == DecodeStatus.Truncated)
+                                    throw new DicomCodecException("Error in HTJ2K decode stream => codestream is truncated");
+
+                                if (status != DecodeStatus.Success)
+                                    throw new DicomCodecException("Error in HTJ2K decode stream");
 
                                 // Same reason as in Encode: copy out of the pooled array before it goes
                                 // back to the pool, and at the exact decoded size instead of the pool
